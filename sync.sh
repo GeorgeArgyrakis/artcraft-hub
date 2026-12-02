@@ -319,7 +319,7 @@ get_app_metadata() {
   local accentColor="#4f46e5"
   local tagline="Open-source ${clean_title} creative application."
   local desc="Open-source ${clean_title} creative application built with WebAssembly."
-  local webReady=true
+  local webReady=false
 
   jq -n \
     --arg app "${app}" \
@@ -435,19 +435,21 @@ discover_new_apps() {
 
       # Dynamically detect if latest GitHub release has a WebAssembly asset (*web*.zip)
       local is_wr=false
+      local rel_checked=false
       local rel_json
-      rel_json=$(curl -s --max-time 6 "${auth_header[@]}" \
+      rel_json=$(curl -s --max-time 10 "${auth_header[@]}" \
         -H "Accept: application/vnd.github+json" \
         -H "X-GitHub-Api-Version: 2022-11-28" \
         "https://api.github.com/repos/storytold/${app}/releases/latest" 2>/dev/null || echo "{}")
       if echo "${rel_json}" | jq -e '.assets | type == "array" and length > 0' >/dev/null 2>&1; then
+        rel_checked=true
         if echo "${rel_json}" | jq -e '.assets[]? | select(.name | ascii_downcase | test("web.*\\.zip$"))' >/dev/null 2>&1; then
           is_wr=true
         else
           is_wr=false
         fi
       else
-        is_wr=$(echo "${meta}" | jq -r '.webReady // false')
+        is_wr=false
       fi
 
       meta=$(echo "${meta}" | jq --argjson wr "${is_wr}" '.webReady = $wr')
@@ -455,8 +457,10 @@ discover_new_apps() {
       if [ "${is_wr}" = "true" ]; then
         echo "  [DISCOVER] ${app} identified (WebAssembly release available!)"
         discovered_json=$(jq -n --argjson list "${discovered_json}" --argjson item "${meta}" '$list + [$item]')
-      else
+      elif [ "${rel_checked}" = "true" ]; then
         echo "  [DISCOVER] ${app} skipped (desktop-only upstream; WebAssembly build in development)"
+      else
+        echo "  [DISCOVER] ${app} skipped (unable to verify WebAssembly release upstream)"
       fi
     done
     echo "${discovered_json}" > "${discovered_file}" 2>/dev/null || true
@@ -690,6 +694,10 @@ sync_releases() {
 
     if [ -z "${tag}" ]; then
       echo "  [SKIP] No release found for ${repo_path}"
+      if [ -n "${target_app}" ]; then
+        any_error=true
+        last_error="No GitHub releases found for ${repo_path}."
+      fi
       continue
     fi
 
@@ -723,7 +731,13 @@ sync_releases() {
 
     if [ -z "${download_url}" ]; then
       echo "  [WARN] No WebAssembly (*web*.zip) asset found for ${reponame} ${tag}. Skipping."
-      update_versions_json "${reponame}"
+      if [ -d "${releases_dir}" ] || [ -f "${app_dir}/versions.json" ]; then
+        update_versions_json "${reponame}"
+      fi
+      if [ -n "${target_app}" ]; then
+        any_error=true
+        last_error="No WebAssembly (*web*.zip) release asset found for ${reponame} (${tag})."
+      fi
       continue
     fi
 

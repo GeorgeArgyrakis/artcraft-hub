@@ -813,7 +813,7 @@ def get_discovered_apps() -> List[Dict[str, Any]]:
         return []
     filtered = []
     for item in discovered:
-        if isinstance(item, dict) and item.get("app") and item["app"] not in catalog:
+        if isinstance(item, dict) and item.get("app") and item["app"] not in catalog and item.get("webReady") is not False:
             app_key = item["app"]
             item["icon"] = resolve_app_icon(app_key)
             item["preview"] = resolve_app_preview(app_key)
@@ -839,7 +839,7 @@ def check_upstream_web_ready(slug: str) -> bool:
             f"https://api.github.com/repos/storytold/{slug}/releases/latest",
             headers=gh_headers,
         )
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             assets = data.get("assets")
             if isinstance(assets, list):

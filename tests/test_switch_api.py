@@ -778,9 +778,23 @@ class TestAppDiscovery(unittest.TestCase):
             mock_urlopen.return_value = mock_resp
             self.assertFalse(switch_api.check_upstream_web_ready("voxelcraft"))
 
-        # 4. HTTP 404 Not Found (no releases yet upstream)
+        # 4. API error / timeout / rate-limit must safely return False
+        with patch("urllib.request.urlopen", side_effect=OSError("timed out")):
+            self.assertFalse(switch_api.check_upstream_web_ready("anicraft"))
+
+        # 5. HTTP 404 Not Found (no releases yet upstream)
         with patch("urllib.request.urlopen", side_effect=urllib.error.HTTPError("url", 404, "Not Found", None, None)):
             self.assertFalse(switch_api.check_upstream_web_ready("unknowncraft"))
+
+    def test_get_discovered_apps_skips_non_web_ready(self):
+        mock_discovered = [
+            {"app": "anicraft", "repo": "storytold/anicraft", "title": "AniCraft", "webReady": False},
+            {"app": "materialcraft", "repo": "storytold/materialcraft", "title": "MaterialCraft", "webReady": True},
+        ]
+        switch_api.write_json(switch_api.DISCOVERED_APPS_FILE, mock_discovered)
+
+        apps = switch_api.get_discovered_apps()
+        self.assertEqual([a["app"] for a in apps], ["materialcraft"])
 
 
 class TestSecurityAndConcurrency(unittest.TestCase):

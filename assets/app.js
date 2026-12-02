@@ -1579,7 +1579,7 @@
             if (sys.rate_limited || (sys.last_error && /rate limit/i.test(sys.last_error))) {
               showToast('GitHub Rate Limit Exceeded', 'GitHub API rate limit exceeded (60 req/hr). Set GITHUB_TOKEN in docker-compose.yml to install apps.', 'error');
             } else if (sys.last_success === false) {
-              showToast('Sync Notice', 'Sync completed with warnings or errors. Check container logs.', 'error');
+              showToast('Sync Notice', sys.last_error || 'Sync completed with warnings or errors. Check container logs.', 'error');
             } else {
               showToast('Sync Complete', 'Applications updated successfully.', 'success');
             }
